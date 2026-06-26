@@ -58,12 +58,20 @@ param(
 
     [string[]]$Id,
 
+    # Safe = only the Low-risk tweaks (no reboot, no service/device/boot changes).
+    # Full = everything (default).
+    [ValidateSet('Safe', 'Full')]
+    [string]$Preset = 'Full',
+
     [string]$BackupPath,
 
     [switch]$Force,
 
     [switch]$NoElevate
 )
+
+# A preset is just a risk filter the engine understands.
+$riskFilter = if ($Preset -eq 'Safe') { @('Low') } else { $null }
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -88,7 +96,7 @@ function Invoke-SelfElevation {
     Write-AoLog "$Reason Requesting Administrator elevation..." -Level Warn
 
     $hostExe = if ($PSVersionTable.PSEdition -eq 'Core') { 'pwsh.exe' } else { 'powershell.exe' }
-    $argList = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"", '-Action', $Action, '-NoElevate')
+    $argList = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"", '-Action', $Action, '-Preset', $Preset, '-NoElevate')
     if ($Category)   { $argList += '-Category'; $argList += ($Category -join ',') }
     if ($Id)         { $argList += '-Id';       $argList += ($Id -join ',') }
     if ($BackupPath) { $argList += '-BackupPath'; $argList += "`"$BackupPath`"" }
@@ -116,7 +124,7 @@ Write-Host ''
 
 switch ($Action) {
     'Audit' {
-        Invoke-AudioAudit -Category $Category -Id $Id | Out-Null
+        Invoke-AudioAudit -Category $Category -Id $Id -Risk $riskFilter | Out-Null
     }
     'Apply' {
         if (-not (Test-IsAdmin)) {
@@ -124,7 +132,7 @@ switch ($Action) {
             Invoke-SelfElevation -Reason 'Apply needs to change system settings.'
             return
         }
-        Invoke-AudioApply -BackupPath $BackupPath -Category $Category -Id $Id -Force:$Force -WhatIf:$WhatIfPreference
+        Invoke-AudioApply -BackupPath $BackupPath -Category $Category -Id $Id -Risk $riskFilter -Force:$Force -WhatIf:$WhatIfPreference
     }
     'Revert' {
         if (-not (Test-IsAdmin)) {
@@ -132,6 +140,6 @@ switch ($Action) {
             Invoke-SelfElevation -Reason 'Revert needs to change system settings.'
             return
         }
-        Invoke-AudioRevert -BackupPath $BackupPath -Category $Category -Id $Id -WhatIf:$WhatIfPreference
+        Invoke-AudioRevert -BackupPath $BackupPath -Category $Category -Id $Id -Risk $riskFilter -WhatIf:$WhatIfPreference
     }
 }

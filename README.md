@@ -20,16 +20,38 @@ Designed for a **dedicated audio workstation** using an **ASIO interface**
 
 ## Quick start
 
+### GUI (point and click)
+
+```powershell
+.\Optimize-AudioLatency-GUI.ps1
+```
+
+Opens a window that lists every tweak with its live **applied** status and a
+checkbox. It self-elevates to Administrator. The recommended first run is the
+**"Select Safe (Low-risk)"** button, then **Apply Selected**. Hover any tweak to
+see why it helps. Buttons: *Refresh, Select Safe/All/None, Apply Selected, Revert
+Selected, Revert All*.
+
+### CLI
+
 ```powershell
 # 1. See where you stand (safe, read-only)
 .\Optimize-AudioLatency.ps1
 
-# 2. Apply everything (will prompt for Administrator elevation)
+# 2a. Apply only the safe, Low-risk subset (recommended first run)
+.\Optimize-AudioLatency.ps1 -Action Apply -Preset Safe
+
+# 2b. Or apply everything (will prompt for Administrator elevation)
 .\Optimize-AudioLatency.ps1 -Action Apply
 
 # 3. Changed your mind? Put it all back.
 .\Optimize-AudioLatency.ps1 -Action Revert
 ```
+
+> **`-Preset Safe`** restricts to the Low-risk tweaks only: the power plan,
+> the MMCSS scheduler tweaks, and Game Bar / Fast Startup. It skips the
+> Medium-risk ones (kernel/boot timer changes, USB/NIC power management, and
+> service disabling). `-Preset Full` (the default) applies everything.
 
 If PowerShell blocks the script, allow it for the current process only:
 
@@ -158,8 +180,9 @@ These need judgement or BIOS access and can break a system if done blindly:
 ## Project layout
 
 ```
-Optimize-AudioLatency.ps1   # CLI front end (audit / apply / revert, self-elevates)
-src/AudioOptimizer.psm1      # engine + data-driven tweak registry
+Optimize-AudioLatency.ps1       # CLI front end (audit / apply / revert, self-elevates)
+Optimize-AudioLatency-GUI.ps1   # WPF GUI front end (checklist + one-click apply/revert)
+src/AudioOptimizer.psm1          # engine + data-driven tweak registry (shared by both)
 ```
 
 ## Requirements

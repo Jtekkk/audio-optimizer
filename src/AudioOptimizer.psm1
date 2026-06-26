@@ -53,6 +53,7 @@ $script:proAudio  = 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimed
 # ---------------------------------------------------------------------------
 
 $script:LogFile = $null
+$script:LogSink = $null
 
 function Initialize-AoLog {
     param([string]$Path)
@@ -61,6 +62,13 @@ function Initialize-AoLog {
         $dir = Split-Path -Parent $Path
         if ($dir -and -not (Test-Path $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
     }
+}
+
+function Set-AoLogSink {
+    # Register an optional callback that receives every log message. The GUI uses
+    # this to mirror engine output into its log pane. Pass $null to clear it.
+    param([scriptblock]$Callback)
+    $script:LogSink = $Callback
 }
 
 function Write-AoLog {
@@ -88,6 +96,9 @@ function Write-AoLog {
     Write-Host "$prefix $Message" -ForegroundColor $color
     if ($script:LogFile) {
         try { "$stamp $prefix $Message" | Out-File -FilePath $script:LogFile -Append -Encoding utf8 } catch { }
+    }
+    if ($script:LogSink) {
+        try { & $script:LogSink "$prefix $Message" $Level } catch { }
     }
 }
 
@@ -636,18 +647,19 @@ function Save-BackupStore {
 # ---------------------------------------------------------------------------
 
 function Select-Tweaks {
-    param([object[]]$Tweaks, [string[]]$Category, [string[]]$Id)
+    param([object[]]$Tweaks, [string[]]$Category, [string[]]$Id, [string[]]$Risk)
     $selected = $Tweaks
     if ($Category) { $selected = $selected | Where-Object { $Category -contains $_.Category } }
     if ($Id)       { $selected = $selected | Where-Object { $Id -contains $_.Id } }
+    if ($Risk)     { $selected = $selected | Where-Object { $Risk -contains $_.Risk } }
     return $selected
 }
 
 function Invoke-AudioAudit {
     [CmdletBinding()]
-    param([string[]]$Category, [string[]]$Id)
+    param([string[]]$Category, [string[]]$Id, [string[]]$Risk)
 
-    $tweaks = @(Select-Tweaks -Tweaks (Get-AudioTweaks) -Category $Category -Id $Id)
+    $tweaks = @(Select-Tweaks -Tweaks (Get-AudioTweaks) -Category $Category -Id $Id -Risk $Risk)
     Write-AoLog "Audio latency audit -- $($tweaks.Count) tweak(s)" -Level Step
     Write-Host ''
 
@@ -678,12 +690,13 @@ function Invoke-AudioApply {
         [string]$BackupPath = (Get-DefaultBackupPath),
         [string[]]$Category,
         [string[]]$Id,
+        [string[]]$Risk,
         [switch]$Force
     )
 
     if (-not (Test-IsAdmin)) { throw 'Administrator rights are required to apply tweaks.' }
 
-    $tweaks = @(Select-Tweaks -Tweaks (Get-AudioTweaks) -Category $Category -Id $Id)
+    $tweaks = @(Select-Tweaks -Tweaks (Get-AudioTweaks) -Category $Category -Id $Id -Risk $Risk)
     $store = Import-BackupStore -Path $BackupPath
 
     Write-AoLog "Applying $($tweaks.Count) tweak(s). Backup -> $BackupPath" -Level Step
@@ -732,14 +745,15 @@ function Invoke-AudioRevert {
     param(
         [string]$BackupPath = (Get-DefaultBackupPath),
         [string[]]$Category,
-        [string[]]$Id
+        [string[]]$Id,
+        [string[]]$Risk
     )
 
     if (-not (Test-IsAdmin)) { throw 'Administrator rights are required to revert tweaks.' }
     if (-not (Test-Path $BackupPath)) { throw "No backup store found at $BackupPath -- nothing to revert." }
 
     $store = Import-BackupStore -Path $BackupPath
-    $tweaks = @(Select-Tweaks -Tweaks (Get-AudioTweaks) -Category $Category -Id $Id)
+    $tweaks = @(Select-Tweaks -Tweaks (Get-AudioTweaks) -Category $Category -Id $Id -Risk $Risk)
 
     # Revert in reverse declaration order so dependent changes unwind cleanly.
     [array]::Reverse($tweaks)
@@ -768,6 +782,6 @@ function Invoke-AudioRevert {
 # endregion
 
 Export-ModuleMember -Function `
-    Initialize-AoLog, Write-AoLog, Test-IsAdmin, Test-IsWindows, `
+    Initialize-AoLog, Set-AoLogSink, Write-AoLog, Test-IsAdmin, Test-IsWindows, `
     Get-AudioTweaks, Invoke-AudioAudit, Invoke-AudioApply, Invoke-AudioRevert, `
     Get-DefaultBackupPath

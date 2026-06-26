@@ -25,23 +25,42 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-# --- Ensure STA + elevation by relaunching if necessary --------------------
+# __STRIP_IMPORT_BEGIN__  (the build tool replaces this whole region with the
+# inlined module body when producing a single standalone script for the .exe)
 $modulePath = Join-Path $PSScriptRoot 'src\AudioOptimizer.psm1'
 if (-not (Test-Path $modulePath)) { throw "Cannot find module at $modulePath" }
 Import-Module $modulePath -Force
+# __STRIP_IMPORT_END__
+
+# --- Ensure STA + elevation by relaunching if necessary --------------------
+# Detect whether we are running as a compiled .exe (ps2exe) or as a .ps1, so we
+# can relaunch the right thing for elevation.
+$selfPath = $null
+try { $selfPath = [System.Diagnostics.Process]::GetCurrentProcess().MainModule.FileName } catch { }
+$runningAsExe = $selfPath -and ($selfPath -notmatch '(?i)\\(powershell|pwsh)\.exe$')
 
 $isAdmin = Test-IsAdmin
 $isSta = [System.Threading.Thread]::CurrentThread.GetApartmentState() -eq 'STA'
-$needRelaunch = (-not $isSta) -or ((-not $isAdmin) -and (-not $NoElevate) -and (-not $Elevated))
+$needElevate = (-not $isAdmin) -and (-not $NoElevate) -and (-not $Elevated)
+# A compiled exe is built with the STA flag, so only a script ever needs an STA relaunch.
+$needSta = (-not $isSta) -and (-not $runningAsExe)
 
-if ($needRelaunch) {
-    $hostExe = if ($PSVersionTable.PSEdition -eq 'Core') { 'pwsh.exe' } else { 'powershell.exe' }
-    $argList = @('-NoProfile', '-Sta', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"", '-Elevated')
-    if ($BackupPath) { $argList += '-BackupPath'; $argList += "`"$BackupPath`"" }
-    if ($NoElevate)  { $argList += '-NoElevate' }
+if ($needElevate -or $needSta) {
     try {
-        $verb = if ((-not $isAdmin) -and (-not $NoElevate)) { 'RunAs' } else { 'Open' }
-        Start-Process -FilePath $hostExe -ArgumentList $argList -Verb $verb | Out-Null
+        if ($runningAsExe) {
+            $argList = @('-Elevated')
+            if ($BackupPath) { $argList += '-BackupPath'; $argList += "`"$BackupPath`"" }
+            if ($NoElevate)  { $argList += '-NoElevate' }
+            $verb = if ($needElevate) { 'RunAs' } else { 'Open' }
+            Start-Process -FilePath $selfPath -ArgumentList $argList -Verb $verb | Out-Null
+        } else {
+            $hostExe = if ($PSVersionTable.PSEdition -eq 'Core') { 'pwsh.exe' } else { 'powershell.exe' }
+            $argList = @('-NoProfile', '-Sta', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"", '-Elevated')
+            if ($BackupPath) { $argList += '-BackupPath'; $argList += "`"$BackupPath`"" }
+            if ($NoElevate)  { $argList += '-NoElevate' }
+            $verb = if ($needElevate) { 'RunAs' } else { 'Open' }
+            Start-Process -FilePath $hostExe -ArgumentList $argList -Verb $verb | Out-Null
+        }
     } catch {
         Write-Warning "Could not relaunch (elevation cancelled?): $($_.Exception.Message)"
     }

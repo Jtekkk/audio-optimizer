@@ -76,9 +76,17 @@ $riskFilter = if ($Preset -eq 'Safe') { @('Low') } else { $null }
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+# __STRIP_IMPORT_BEGIN__  (the build tool replaces this region with the inlined
+# module body when producing a single standalone script for the .exe)
 $modulePath = Join-Path $PSScriptRoot 'src\AudioOptimizer.psm1'
 if (-not (Test-Path $modulePath)) { throw "Cannot find module at $modulePath" }
 Import-Module $modulePath -Force
+# __STRIP_IMPORT_END__
+
+# Detect compiled-exe vs .ps1 so self-elevation can relaunch the right thing.
+$script:SelfPath = $null
+try { $script:SelfPath = [System.Diagnostics.Process]::GetCurrentProcess().MainModule.FileName } catch { }
+$script:RunningAsExe = $script:SelfPath -and ($script:SelfPath -notmatch '(?i)\\(powershell|pwsh)\.exe$')
 
 if (-not (Test-IsWindows)) {
     Write-AoLog 'This tool only does anything useful on Windows.' -Level Error
@@ -95,15 +103,21 @@ function Invoke-SelfElevation {
     param([string]$Reason)
     Write-AoLog "$Reason Requesting Administrator elevation..." -Level Warn
 
-    $hostExe = if ($PSVersionTable.PSEdition -eq 'Core') { 'pwsh.exe' } else { 'powershell.exe' }
-    $argList = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"", '-Action', $Action, '-Preset', $Preset, '-NoElevate')
+    if ($script:RunningAsExe) {
+        # Relaunch the compiled exe itself; it forwards args to this param block.
+        $target = $script:SelfPath
+        $argList = @('-Action', $Action, '-Preset', $Preset, '-NoElevate')
+    } else {
+        $target = if ($PSVersionTable.PSEdition -eq 'Core') { 'pwsh.exe' } else { 'powershell.exe' }
+        $argList = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"", '-Action', $Action, '-Preset', $Preset, '-NoElevate')
+    }
     if ($Category)   { $argList += '-Category'; $argList += ($Category -join ',') }
     if ($Id)         { $argList += '-Id';       $argList += ($Id -join ',') }
     if ($BackupPath) { $argList += '-BackupPath'; $argList += "`"$BackupPath`"" }
     if ($Force)      { $argList += '-Force' }
 
     try {
-        Start-Process -FilePath $hostExe -ArgumentList $argList -Verb RunAs | Out-Null
+        Start-Process -FilePath $target -ArgumentList $argList -Verb RunAs | Out-Null
         Write-AoLog 'An elevated window was launched. This window can be closed.' -Level Info
     } catch {
         Write-AoLog "Elevation was cancelled or failed: $($_.Exception.Message)" -Level Error

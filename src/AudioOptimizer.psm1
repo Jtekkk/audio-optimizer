@@ -781,6 +781,8 @@ function Invoke-AudioRevert {
 
 # endregion
 
+# __STRIP_EXPORTS__  (the build tool removes everything from this marker to EOF
+# when inlining this module into a single standalone script for the .exe)
 Export-ModuleMember -Function `
     Initialize-AoLog, Set-AoLogSink, Write-AoLog, Test-IsAdmin, Test-IsWindows, `
     Get-AudioTweaks, Invoke-AudioAudit, Invoke-AudioApply, Invoke-AudioRevert, `

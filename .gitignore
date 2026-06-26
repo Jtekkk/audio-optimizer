@@ -2,3 +2,7 @@
 *.log
 backup*.json
 /out/
+
+# Build output
+/dist/
+*.exe

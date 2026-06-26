@@ -20,6 +20,28 @@ Designed for a **dedicated audio workstation** using an **ASIO interface**
 
 ## Quick start
 
+### Standalone EXE (no PowerShell knowledge needed)
+
+Download `AudioOptimizer.exe` and double-click it. It's a self-contained
+Windows app (the engine is baked in — no other files required) and prompts for
+Administrator automatically.
+
+- **`AudioOptimizer.exe`** — the GUI app.
+- **`AudioOptimizer-CLI.exe`** — command-line version (e.g.
+  `AudioOptimizer-CLI.exe -Action Apply -Preset Safe`).
+
+**Where to get it:**
+- *From CI:* every push builds them — open the repo's **Actions → Build EXE**
+  run and download the **AudioOptimizer-exe** artifact. Tagging a release
+  (`v1.0.0`) also attaches the `.exe` files to that GitHub Release.
+- *Build locally* (on Windows): `.\build\Build-Exe.ps1` → outputs to `dist\`.
+  It uses [PS2EXE](https://github.com/MScholtes/PS2EXE) and installs it
+  automatically if needed.
+
+> SmartScreen may warn on first launch because the .exe is unsigned — choose
+> *More info → Run anyway*, or unblock it:
+> `Unblock-File .\AudioOptimizer.exe`.
+
 ### GUI (point and click)
 
 ```powershell
@@ -183,7 +205,12 @@ These need judgement or BIOS access and can break a system if done blindly:
 Optimize-AudioLatency.ps1       # CLI front end (audit / apply / revert, self-elevates)
 Optimize-AudioLatency-GUI.ps1   # WPF GUI front end (checklist + one-click apply/revert)
 src/AudioOptimizer.psm1          # engine + data-driven tweak registry (shared by both)
+build/Build-Exe.ps1              # compiles the front ends into standalone .exe files
+.github/workflows/build-exe.yml  # CI: builds the .exe on Windows, uploads artifacts
 ```
+
+Both front ends carry `__STRIP_IMPORT__` markers so the build tool can inline
+`AudioOptimizer.psm1` into each one, yielding a single dependency-free `.exe`.
 
 ## Requirements
 

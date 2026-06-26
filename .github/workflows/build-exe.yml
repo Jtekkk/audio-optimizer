@@ -1,0 +1,50 @@
+name: Build EXE
+
+# Builds the standalone Windows executables with PS2EXE and uploads them as a
+# downloadable artifact. On a version tag (v*) the .exe files are also attached
+# to a GitHub Release.
+
+on:
+  push:
+    branches: [ "claude/windows-audio-latency-6sfd9l", "main" ]
+    tags: [ "v*" ]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version stamp for the executables"
+        required: false
+        default: "1.0.0.0"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build executables
+        shell: powershell
+        run: |
+          $ver = "${{ github.event.inputs.version }}"
+          if ([string]::IsNullOrWhiteSpace($ver)) { $ver = "1.0.0.0" }
+          .\build\Build-Exe.ps1 -Version $ver
+
+      - name: List output
+        shell: powershell
+        run: Get-ChildItem dist | Format-Table Name, Length
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AudioOptimizer-exe
+          path: dist/*.exe
+          if-no-files-found: error
+
+      - name: Attach to release (tags only)
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.exe

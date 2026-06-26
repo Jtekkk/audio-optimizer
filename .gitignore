@@ -1,0 +1,4 @@
+# Local backup store / logs produced at runtime
+*.log
+backup*.json
+/out/
